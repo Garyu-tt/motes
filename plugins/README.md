@@ -1,0 +1,2 @@
+# Experimental pipeline modules
+`python3 -m plugins.voxel_anatomy` emits a deterministic synthetic volume and a collision-free 6-connected nerve centerline. Exclusive occupancy, atomic placement, unreachable route rejection and destructive edits are covered by tests. No real fly morphology, organ deformation, graph coupling, rendering or scheduler integration yet. This is a reference primitive for a future C++ bundle, not a second runtime.

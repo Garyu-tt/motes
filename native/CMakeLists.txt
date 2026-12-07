@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.17)
+project(MotesNative LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+include(FetchContent)
+set(US_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(US_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(cppmicroservices
+  GIT_REPOSITORY https://github.com/Garyu-tt/CppMicroServices.git
+  GIT_TAG 5131b48c034eb7d5340d5ca9c577c634633aa14b)
+FetchContent_MakeAvailable(cppmicroservices)
+add_executable(motes-core main.cpp)
+target_link_libraries(motes-core PRIVATE CppMicroServices)
+enable_testing()
+add_test(NAME native_lifecycle COMMAND motes-core --probe)
