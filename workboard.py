@@ -84,3 +84,10 @@ def inspect(conn, ident):
         if out[field] is not None:
             out[field]=json.loads(out[field])
     return out
+
+def release(conn, ident, worker, token, now=None):
+    now=int(time.time()) if now is None else now
+    with conn:
+        cur=conn.execute("UPDATE work SET status='queued',worker=NULL,lease_token=NULL,lease_until=NULL,updated=? WHERE id=? AND status='leased' AND worker=? AND lease_token=? AND lease_until>?",(now,ident,worker,token,now))
+        if cur.rowcount!=1:
+            raise Conflict("invalid or expired lease")
