@@ -4,6 +4,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 import workboard
+import vault
 
 DATA = Path(os.environ.get("MOTES_DATA", "state"))
 DB = DATA / "motes.sqlite"
@@ -32,6 +33,7 @@ def init():
         CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, kind TEXT, name TEXT, detail TEXT, created INTEGER);
         CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, action TEXT, created INTEGER);""")
         workboard.init(c)
+        vault.init(c)
         if not c.execute("SELECT 1 FROM admin").fetchone():
             salt = secrets.token_hex(16)
             c.execute("INSERT INTO admin VALUES(1,?,?,1)", (salt, digest("admin",salt)))
@@ -79,6 +81,8 @@ class Handler(BaseHTTPRequestHandler):
             if rotate: return self.reply(403,{"error":"change password first"})
             if self.path=="/api/state":
                 records=[dict(x) for x in c.execute("SELECT * FROM records ORDER BY created DESC")]
+                for record in records:
+                    if record["kind"]=="providers": record["credential_configured"]=vault.configured(c,record["id"])
                 audit=[dict(x) for x in c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100")]
                 return self.reply(200,{"records":records,"audit":audit,"work":workboard.list_work(c)})
             if self.path.startswith("/api/work/"):
@@ -115,6 +119,16 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: SESSIONS.clear()
                 return self.reply(200,{"login_again":True},"motes=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
             if a["rotate"]: return self.reply(403,{"error":"change password first"})
+            if self.path=="/api/provider/credential":
+                ident=d.get("id")
+                if not isinstance(ident,str) or not c.execute("SELECT 1 FROM records WHERE id=? AND kind='providers'",(ident,)).fetchone():
+                    return self.reply(404,{"error":"unknown provider"})
+                try:
+                    if d.get("remove") is True: vault.remove(c,ident)
+                    else: vault.put(c,ident,d.get("secret"))
+                except ValueError: return self.reply(400,{"error":"invalid credential"})
+                except (OSError,RuntimeError): return self.reply(503,{"error":"vault unavailable"})
+                return self.reply(200,{"configured":vault.configured(c,ident)})
             if self.path.startswith("/api/work/"):
                 try:
                     action=self.path.rsplit("/",1)[1]
