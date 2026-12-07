@@ -3,6 +3,7 @@ import hashlib, hmac, json, os, secrets, sqlite3, time, threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
+import workboard
 
 DATA = Path(os.environ.get("MOTES_DATA", "state"))
 DB = DATA / "motes.sqlite"
@@ -30,6 +31,7 @@ def init():
         c.executescript("""CREATE TABLE IF NOT EXISTS admin(id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT, hash TEXT, rotate INTEGER);
         CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, kind TEXT, name TEXT, detail TEXT, created INTEGER);
         CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, action TEXT, created INTEGER);""")
+        workboard.init(c)
         if not c.execute("SELECT 1 FROM admin").fetchone():
             salt = secrets.token_hex(16)
             c.execute("INSERT INTO admin VALUES(1,?,?,1)", (salt, digest("admin",salt)))
@@ -69,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed_host(): return self.reply(403,{"error":"local host only"})
         if self.path=="/": return self.reply(200,UI.read_bytes(),mime="text/html; charset=utf-8")
-        if self.path=="/health": return self.reply(200,{"status":"ok","runtime":"registry-only"})
+        if self.path=="/health": return self.reply(200,{"status":"ok","runtime":"local-workboard"})
         if not self.session(): return self.reply(401,{"error":"login required"})
         with connect() as c:
             rotate=c.execute("SELECT rotate FROM admin").fetchone()[0]
@@ -78,7 +80,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/state":
                 records=[dict(x) for x in c.execute("SELECT * FROM records ORDER BY created DESC")]
                 audit=[dict(x) for x in c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100")]
-                return self.reply(200,{"records":records,"audit":audit})
+                return self.reply(200,{"records":records,"audit":audit,"work":workboard.list_work(c)})
+            if self.path.startswith("/api/work/"):
+                try: return self.reply(200,workboard.inspect(c,self.path.rsplit("/",1)[1]))
+                except ValueError: return self.reply(404,{"error":"unknown task"})
         return self.reply(404,{"error":"not found"})
     def do_POST(self):
         if not self.allowed_host() or self.headers.get("Origin") not in {"http://127.0.0.1:8765","http://localhost:8765"}:
@@ -110,6 +115,20 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: SESSIONS.clear()
                 return self.reply(200,{"login_again":True},"motes=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
             if a["rotate"]: return self.reply(403,{"error":"change password first"})
+            if self.path.startswith("/api/work/"):
+                try:
+                    action=self.path.rsplit("/",1)[1]
+                    if action=="enqueue":
+                        return self.reply(201,{"id":workboard.enqueue(c,d.get("title"),d.get("capability"),d.get("payload",{}))})
+                    if action=="claim":
+                        return self.reply(200,{"task":workboard.claim(c,d.get("worker"),d.get("capability"),d.get("seconds",120))})
+                    if action=="submit":
+                        workboard.submit(c,d.get("id"),d.get("worker"),d.get("lease_token"),d.get("result")); return self.reply(200,{})
+                    if action=="review":
+                        workboard.review(c,d.get("id"),d.get("accept")); return self.reply(200,{})
+                except workboard.Conflict as e: return self.reply(409,{"error":str(e)})
+                except (ValueError,TypeError) as e: return self.reply(400,{"error":str(e)})
+                return self.reply(404,{"error":"unknown action"})
             if self.path=="/api/records":
                 k,n,v=d.get("kind"),d.get("name"),d.get("detail","")
                 if not isinstance(k,str) or k not in KINDS or not isinstance(n,str) or not 1<=len(n.strip())<=120 or not isinstance(v,str) or len(v)>2000:
