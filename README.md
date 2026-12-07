@@ -13,3 +13,9 @@ Run `python3 -m unittest discover -s tests`.
 
 ## Boundaries
 Native plugin framework: https://github.com/Garyu-tt/CppMicroServices (development branch, integration pending; pin a reviewed commit before building). The bootstrap API is an administrative sidecar, not a replacement microkernel. Reuse EmergMesh for infrastructure and existing Telegram/Slack manager adapters rather than duplicating them. GPLv2: see LICENSE.
+
+## R03 provider catalog and Slack
+
+Startup seeds 17 provider slots and 17 draft agent passports without storing keys or enabling inference. A fixed-host text client supports 14 documented provider endpoints plus Cloudflare with an explicit account ID; Kiwi and Routeway require endpoint verification before transmitting credentials. Enter keys in the local Providers page. Test a chosen provider explicitly using `printf 'Reply OK' | python3 provider_client.py openrouter MODEL_ID --allow-external-call`. This sends the prompt to the selected provider and may consume quota or incur charges. No automatic model choice, fallback, or billing assumptions.
+
+Slack is the primary communication integration; Telegram is optional. `slack_bridge.py --send` publishes stdin using host-local MOTES_SLACK_BOT_TOKEN and MOTES_SLACK_CHANNEL (bot membership and chat:write scope required). No credentials, workspace IDs or channel IDs are committed. No inbound listener or automated task-event delivery yet. The database is authoritative for work state; chat is not a command execution trust boundary.
