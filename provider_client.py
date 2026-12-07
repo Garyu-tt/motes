@@ -22,6 +22,7 @@ ENDPOINTS = {
     "cohere":"https://api.cohere.ai/compatibility/v1",
     "mistral":"https://api.mistral.ai/openai/v1",
     "aionlabs":"https://api.aionlabs.ai/v1",
+    "routeway":"https://api.routeway.ai/v1",
 }
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -34,6 +35,10 @@ def endpoint(slug, account=None):
         if not isinstance(account,str) or not re.fullmatch(r"[a-fA-F0-9]{32}",account):
             raise ValueError("Cloudflare account ID required")
         return "https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/v1"
+    if slug=="kiwi":
+        if account!="llm.kiwi":
+            raise ValueError("confirm the Kiwi service with --account llm.kiwi")
+        return "https://api.llm.kiwi/v1"
     if slug not in ENDPOINTS:
         raise ValueError("provider endpoint requires verification")
     return ENDPOINTS[slug]
@@ -43,6 +48,8 @@ def chat(conn, slug, model, prompt, account=None, transport=None):
     if not isinstance(model,str) or not 1<=len(model)<=200 or not isinstance(prompt,str) or not 1<=len(prompt)<=8000:
         raise ValueError("invalid model or prompt")
     key=vault.get(conn,"provider-"+slug)
+    if slug=="kiwi" and (not key or not key.startswith("sk_kiwi_")):
+        raise ValueError("credential does not match documented LLM.kiwi key format")
     if not key:
         raise ValueError("provider credential not configured")
     req=urllib.request.Request(url,data=json.dumps({"model":model,"messages":[{"role":"user","content":prompt}],"max_tokens":128,"stream":False}).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},method="POST")
