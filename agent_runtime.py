@@ -63,6 +63,9 @@ def tick(c, slug, infer=provider_client.chat):
     a=c.execute("SELECT * FROM agent_runtime WHERE slug=?",(slug,)).fetchone()
     if a is None or not a["enabled"]:
         return None
+    if not vault.configured(c,"provider-"+slug):
+        heartbeat(c,slug,"credential missing")
+        return None
     worker="agent-"+slug
     task=workboard.claim(c,worker,"llm.text",seconds=120)
     if task is None:
@@ -79,7 +82,7 @@ def tick(c, slug, infer=provider_client.chat):
             return None
         try:
             answer=infer(c,slug,reservation["model"],prompt,reservation["account"])
-            result={"ok":True,"text":answer[:1500],"provider":slug,"model":reservation["model"],"truncated":len(answer)>1500}
+            result={"ok":True,"text":answer[:1000],"provider":slug,"model":reservation["model"],"truncated":len(answer)>1000}
         except Exception:
             # Never store raw exceptions: upstream text may include credentials.
             result={"ok":False,"error":"provider call failed","provider":slug}
