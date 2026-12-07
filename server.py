@@ -8,6 +8,7 @@ import vault
 import catalog
 import agent_runtime
 import events
+import compute_nodes
 
 DATA = Path(os.environ.get("MOTES_DATA", "state"))
 DB = DATA / "motes.sqlite"
@@ -40,6 +41,7 @@ def init():
         catalog.seed(c)
         agent_runtime.init(c)
         events.init(c)
+        compute_nodes.init(c)
         if not c.execute("SELECT 1 FROM admin").fetchone():
             salt = secrets.token_hex(16)
             c.execute("INSERT INTO admin VALUES(1,?,?,1)", (salt, digest("admin",salt)))
@@ -90,12 +92,35 @@ class Handler(BaseHTTPRequestHandler):
                 for record in records:
                     if record["kind"]=="providers": record["credential_configured"]=vault.configured(c,record["id"])
                 audit=[dict(x) for x in c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100")]
-                return self.reply(200,{"records":records,"audit":audit,"work":workboard.list_work(c),"agents":agent_runtime.passports(c),"events":[dict(x) for x in c.execute("SELECT id,task_id,status,state,created FROM slack_outbox ORDER BY id DESC LIMIT 100")]})
+                return self.reply(200,{"records":records,"audit":audit,"work":workboard.list_work(c),"agents":agent_runtime.passports(c),"compute_nodes":compute_nodes.list_nodes(c),"events":[dict(x) for x in c.execute("SELECT id,task_id,status,state,created FROM slack_outbox ORDER BY id DESC LIMIT 100")]})
             if self.path.startswith("/api/work/"):
                 try: return self.reply(200,workboard.inspect(c,self.path.rsplit("/",1)[1]))
                 except ValueError: return self.reply(404,{"error":"unknown task"})
         return self.reply(404,{"error":"not found"})
+    def node_post(self):
+        if not self.allowed_host() or self.headers.get("Origin"):
+            return self.reply(403,{"error":"node API requires local tunnel and no browser origin"})
+        try: d=self.body()
+        except (ValueError,TypeError): return self.reply(400,{"error":"invalid request"})
+        with connect() as c:
+            node=compute_nodes.authenticate(c,self.headers.get("Authorization"))
+            if node is None: return self.reply(401,{"error":"node authorization required"})
+            ident=node["id"]
+            worker="node-"+ident
+            try:
+                if self.path=="/api/node/heartbeat":
+                    compute_nodes.heartbeat(c,ident,d)
+                    return self.reply(200,{})
+                if self.path=="/api/node/claim":
+                    return self.reply(200,{"task":workboard.claim(c,worker,d.get("capability"),seconds=120,node_id=ident)})
+                if self.path=="/api/node/submit":
+                    workboard.submit(c,d.get("id"),worker,d.get("lease_token"),d.get("result"),node_id=ident)
+                    return self.reply(200,{})
+            except workboard.Conflict: return self.reply(409,{"error":"invalid lease or scope"})
+            except (ValueError,TypeError): return self.reply(400,{"error":"invalid node request"})
+        return self.reply(404,{"error":"unknown node action"})
     def do_POST(self):
+        if self.path.startswith("/api/node/"): return self.node_post()
         if not self.allowed_host() or self.headers.get("Origin") not in {"http://127.0.0.1:8765","http://localhost:8765"}:
             return self.reply(403,{"error":"local origin required"})
         try: d=self.body()
@@ -125,6 +150,13 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: SESSIONS.clear()
                 return self.reply(200,{"login_again":True},"motes=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
             if a["rotate"]: return self.reply(403,{"error":"change password first"})
+            if self.path=="/api/nodes/issue":
+                try: return self.reply(201,compute_nodes.issue(c,d.get("name"),d.get("capabilities")))
+                except (ValueError,TypeError): return self.reply(400,{"error":"invalid node configuration"})
+            if self.path=="/api/nodes/revoke":
+                if not isinstance(d.get("id"),str): return self.reply(400,{"error":"invalid node"})
+                compute_nodes.revoke(c,d["id"])
+                return self.reply(200,{})
             if self.path=="/api/agent/configure":
                 try:
                     agent_runtime.configure(c,d.get("slug"),d.get("model"),d.get("account"),d.get("enabled"),d.get("daily_limit"))
