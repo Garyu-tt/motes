@@ -7,6 +7,7 @@ import workboard
 import vault
 import catalog
 import agent_runtime
+import events
 
 DATA = Path(os.environ.get("MOTES_DATA", "state"))
 DB = DATA / "motes.sqlite"
@@ -38,6 +39,7 @@ def init():
         vault.init(c)
         catalog.seed(c)
         agent_runtime.init(c)
+        events.init(c)
         if not c.execute("SELECT 1 FROM admin").fetchone():
             salt = secrets.token_hex(16)
             c.execute("INSERT INTO admin VALUES(1,?,?,1)", (salt, digest("admin",salt)))
@@ -88,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
                 for record in records:
                     if record["kind"]=="providers": record["credential_configured"]=vault.configured(c,record["id"])
                 audit=[dict(x) for x in c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100")]
-                return self.reply(200,{"records":records,"audit":audit,"work":workboard.list_work(c),"agents":agent_runtime.passports(c)})
+                return self.reply(200,{"records":records,"audit":audit,"work":workboard.list_work(c),"agents":agent_runtime.passports(c),"events":[dict(x) for x in c.execute("SELECT id,task_id,status,state,created FROM slack_outbox ORDER BY id DESC LIMIT 100")]})
             if self.path.startswith("/api/work/"):
                 try: return self.reply(200,workboard.inspect(c,self.path.rsplit("/",1)[1]))
                 except ValueError: return self.reply(404,{"error":"unknown task"})
