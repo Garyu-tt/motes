@@ -26,7 +26,8 @@ class R03Tests(unittest.TestCase):
         with patch.object(p.vault,"get",return_value="test-key"):
             self.assertEqual(p.chat(None,"openrouter","model","ping",transport=send),"OK")
             with self.assertRaises(ValueError):p.chat(None,"kiwi","m","hi",transport=send)
-        self.assertEqual(len(p.ENDPOINTS),14)
+        self.assertEqual(len(p.ENDPOINTS),15)
+        self.assertEqual(p.endpoint("kiwi","llm.kiwi"),"https://api.llm.kiwi/v1")
         self.assertIn("a"*32,p.endpoint("cloudflare","a"*32))
         with self.assertRaises(ValueError):p.endpoint("cloudflare","bad/path")
     def test_slack_transport(self):
