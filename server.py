@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 import workboard
 import vault
+import catalog
 
 DATA = Path(os.environ.get("MOTES_DATA", "state"))
 DB = DATA / "motes.sqlite"
@@ -34,6 +35,7 @@ def init():
         CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, action TEXT, created INTEGER);""")
         workboard.init(c)
         vault.init(c)
+        catalog.seed(c)
         if not c.execute("SELECT 1 FROM admin").fetchone():
             salt = secrets.token_hex(16)
             c.execute("INSERT INTO admin VALUES(1,?,?,1)", (salt, digest("admin",salt)))
