@@ -1,33 +1,85 @@
-# MOTES / Control Plane
+[**English**](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md)
 
-A plugin-oriented, self-hosted agent colony. One owner dashboard, independent agents, shared task board and artifact pipelines.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/motes-banner-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/motes-banner-light.svg">
+  <img alt="motes" src="docs/assets/brand/motes-banner-light.svg" width="100%">
+</picture>
 
-## R02 local control plane (not production)
-Python 3.11+, SQLite. Install `python3 -m pip install -r requirements.txt`; run `python3 server.py` and open http://127.0.0.1:8765 from a trusted local console or SSH tunnel. First login admin/admin; password change mandatory. Restart clears sessions. Data lives in MOTES_DATA (default ./state), permissions 0700/0600.
+**A local control plane for bounded agents, durable work and trusted compute nodes.**
 
-Provision a separate master key before entering credentials: `umask 077; mkdir -p "$HOME/.config/motes"; test ! -e "$HOME/.config/motes/vault.key" && head -c 32 /dev/urandom > "$HOME/.config/motes/vault.key"`. Set `MOTES_VAULT_KEY_FILE` to that absolute path when starting the server. Back up the key separately, never overwrite it, and never commit it. API credentials are encrypted with AES-GCM; UI returns only presence, not plaintext. Use a trusted local console or encrypted tunnel. Do not expose the local bootstrap through a public proxy.
+[Documentation](docs/README.md) · [Status](docs/public/STATUS.md) · [Roadmap](docs/public/ROADMAP.md) · [R05 operations](docs/history/README_R05.md)
 
-Task board: enqueue by capability, claim with an expiring lease, submit result, accept or requeue. API `/api/work/{enqueue,claim,submit,review}` requires the owner session; independent worker credentials and automated adapters are not implemented. Task payloads and results must not contain secrets. A lease prevents simultaneous valid claims, not exactly-once side effects; workers must be idempotent. Trusted local synthetic worker: enqueue capability `voxel.anatomy` with `{}` or `{"preset":"synthetic-demo"}`, then run `python3 voxel_worker.py` as the same service user and with the same MOTES_DATA. Review the returned cell map in the Tasks page. This is a two-organ routing demo, not fly anatomy, a GPU model or a general-purpose AI executor. No native core deployment, external DNS or HTTPS yet. Intended hostname: motes.infracare-it.com (operator to verify).
+## Why I am building motes
 
-Run `python3 -m unittest discover -s tests`. 
+I want independent agents to share useful work without making their identities, authority or results indistinguishable. motes keeps a durable task board, explicit leases and owner review around bounded execution. I am **Mirbi (Garyu-tt)**, the founder and author of the project's concept and architectural direction.
 
-## Boundaries
-Native plugin framework: https://github.com/Garyu-tt/CppMicroServices (development branch, integration pending; pin a reviewed commit before building). The bootstrap API is an administrative sidecar, not a replacement microkernel. Reuse EmergMesh for infrastructure and existing Telegram/Slack manager adapters rather than duplicating them. GPLv2: see LICENSE.
+The current implementation starts with a local Python/SQLite control plane. Native plugins and a wider federation are separate integration work. The dashboard should tell me what actually happened, including unavailable capabilities and uncertain deliveries.
 
-## R03 provider catalog and Slack
+## Current scope
 
-Startup seeds 17 provider slots and 17 draft agent passports without storing keys or enabling inference. A fixed-host text client supports 15 documented provider endpoints plus Cloudflare with an explicit account ID and Kiwi with an explicit LLM.kiwi confirmation and matching key prefix. All 17 slots are covered by candidate transport configurations; none have been tested with real credentials. Verify that each account matches its endpoint before entering keys. Enter keys in the local Providers page. Test a chosen provider explicitly using `printf 'Reply OK' | python3 provider_client.py openrouter MODEL_ID --allow-external-call`. This sends the prompt to the selected provider and may consume quota or incur charges. No automatic model choice, fallback, or billing assumptions.
+Snapshot: **19 December 2026**, default `main` at [`4d8374d2`](https://github.com/Garyu-tt/motes/commit/4d8374d29d139db1347125755e3e62cc9d78a31b), R05.
 
-Slack is the primary communication integration; Telegram is optional. `slack_bridge.py --send` publishes stdin using host-local MOTES_SLACK_BOT_TOKEN and MOTES_SLACK_CHANNEL (bot membership and chat:write scope required). No credentials, workspace IDs or channel IDs are committed. No inbound listener or automated task-event delivery yet. The database is authoritative for work state; chat is not a command execution trust boundary.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/motes-architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/motes-architecture-light.svg">
+  <img alt="motes: architecture" src="docs/assets/brand/motes-architecture-light.svg" width="100%">
+</picture>
 
-## R04 local autonomous runtime
+Implementation and integration boundaries; the linked status record identifies the evidence.
 
-Run the web server and `python3 runtime.py` with the same data directory, service user and master-key configuration. The runtime processes synthetic voxel jobs by default. Enable a provider agent in the Agents page only after confirming its endpoint, entering a credential, selecting a model and setting a daily request budget (UTC, not a monetary cap). Then launch the runtime with `--allow-external` to opt in to external calls. Enqueue capability `llm.text` with payload `{"prompt":"...","external_allowed":true}`. Never include secrets or confidential information in the prompt. Calls are sequential, output capped and submitted for owner review. No arbitrary tool or shell execution. A process-level lock prevents duplicate local schedulers; a timeout can still lead to duplicate external calls if a lease expires. Disable stops future claims, not a call already in flight.
+| Component | Implemented scope and source |
+| --- | --- |
+| Owner dashboard | Loopback HTTP server, owner authentication and SQLite registry. [`server.py`](server.py), [`index.html`](index.html) |
+| Durable work | Enqueue, atomic claim, expiring lease, result submission and owner acceptance/requeue. A lease does not guarantee exactly-once external side effects. [`workboard.py`](workboard.py) |
+| Provider agents | Explicit provider/model activation, persistent daily request budgets and optional 1–8 concurrent calls with separate database connections. External calls require runtime and task opt-in. [`agent_runtime.py`](agent_runtime.py), [`runtime.py`](runtime.py) |
+| Trusted nodes | Scoped credentials, heartbeat and self-reported CPU/RAM/NVIDIA telemetry; only the synthetic `voxel.anatomy` capability is accepted. [`compute_nodes.py`](compute_nodes.py), [`node_worker.py`](node_worker.py) |
+| Secrets and events | AES-GCM credential storage with a separately provisioned master key; optional outbound Slack event delivery. [`vault.py`](vault.py), [`events.py`](events.py) |
 
-Add `--allow-slack` and host-local bot/channel configuration to deliver persisted review/acceptance events. Only task ID, status and event ID are sent. Ambiguous deliveries are marked uncertain or left sending after a crash; no automatic replay. Inbound Slack events, Dots authentication, distributed workers, GPU telemetry and native plugin integration remain pending.
+Provider configurations are candidates; the recorded R05 work does not establish successful inference with live credentials. There is no arbitrary shell/tool execution, GPU job scheduler or automatic public deployment. [Status and evidence boundaries](docs/public/STATUS.md).
 
-## R05 compute nodes
+## Run the local control plane
 
-In the Nodes page issue a one-time credential for each trusted Linux worker. The server stores only its SHA-256 digest; workers have no owner session, provider keys, or review rights. Keep the credential out of chat, logs, and Git. Use a trusted SSH local-forward to the controller's loopback port 8765; the node RPC intentionally does not listen publicly. On the worker install requirements, set MOTES_NODE_CREDENTIAL to the issued ID.token via a private service environment file, and run `python3 node_worker.py --port 8765` (or the actual local forwarded port). Every cycle reports CPU count, Linux memory and NVIDIA GPU VRAM via nvidia-smi when available. A missing NVIDIA reading is not proof that no GPU exists. Telemetry is self-reported, not attestation. Nodes are online for 45 seconds after their last heartbeat. One live lease per node; the only permitted capability is voxel.anatomy (synthetic CPU demo). Multiple workers can execute independent jobs concurrently. Revocation requeues active leases; it cannot stop an already running remote process. No remote shell, arbitrary job execution, GPU scheduling or public exposure. Existing local runtime can also consume voxel jobs. The host tunnel and credentials must be provisioned by the operator; no live deployment is implied.
+Use **Python 3.11 or newer** on a local Linux environment. The declared Python dependency is in [`requirements.txt`](requirements.txt); the existing [CI](.github/workflows/ci.yml) runs the unit suite.
 
-Provider-agent parallelism: use `runtime.py --allow-external --parallel 4` for up to four concurrent calls (1–8 supported, default 1). Each agent uses its own SQLite connection, atomic task leases and persistent daily call budget. The flag permits more simultaneous external requests, not a higher daily budget. Real provider traffic still requires owner activation and task opt-in.
+```sh
+git clone https://github.com/Garyu-tt/motes.git
+cd motes
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 -m unittest discover -s tests
+python3 server.py
+```
+
+Open [127.0.0.1:8765](http://127.0.0.1:8765) from a trusted local console or an SSH tunnel. The initial local login is `admin/admin`, and changing the password is mandatory. Restarting clears sessions. State is stored under `MOTES_DATA` (default `./state`).
+
+Before saving provider credentials, provision the separate 32-byte vault key and set `MOTES_VAULT_KEY_FILE` as described in the [R05 operational record](docs/history/README_R05.md). Keep the key outside Git and back it up separately. A daily request count is not a monetary cap.
+
+`python3 runtime.py` processes the synthetic local workload by default. Remote workers need their own operator-provisioned credential and tunnel. The [synthetic voxel module](plugins/README.md) is a bounded routing example, not validated biological anatomy or a general AI executor.
+
+## What is separate work
+
+[Draft PR #1](https://github.com/Garyu-tt/motes/pull/1) adds a multi-agent federation and conversation ledger on its own branch. It does not establish live provider connectivity or an accepted OpenBrowser integration. The [native CppMicroServices bootstrap](native/README.md) only exercises framework lifecycle; it is not connected to the administrative API or scheduler and is not qualified by Python CI.
+
+Slack delivery is optional and outbound. The database is authoritative for work state; chat is not an execution trust boundary. Uncertain delivery is not automatically replayed. Nodes are trusted participants, and their telemetry is not attestation. [Operational limits](docs/history/README_R05.md).
+
+## Development philosophy
+
+I actively use large language models and autonomous AI agents. I define the concept, architecture, requirements and quality criteria; independent agents contribute implementation, research, optimization, debugging, tests and review. I invest substantial personal funds, computing resources and time in this process.
+
+Quality means reproducibility, correct behavior and a functioning system. Experiments, automated checks and eventual real deployment trials must remain distinguishable. Local tests do not establish live provider or multi-host acceptance. Human direction, agent contributions and upstream authorship are recorded separately.
+
+## Place in the ecosystem
+
+motes supplies the agent-control direction in the [Mirbi ecosystem](https://github.com/Garyu-tt/Garyu-tt). [Frontear](https://github.com/Garyu-tt/Frontear) explores bounded learned search; [CppMicroServices](https://github.com/Garyu-tt/CppMicroServices) is the selected native framework direction. Those relationships are not a claim that the current Python scheduler runs the other projects or deploys their code.
+
+The next work is to review federation, qualify individual provider transports and trusted node operation, then connect a pinned native framework through explicit contracts. [Roadmap](docs/public/ROADMAP.md).
+
+## Credits and licensing
+
+**Mirbi (Garyu-tt)** defines the concept and architectural direction. The inspected default history records contributions under `Garyu-tt`. AI assistance is acknowledged without inventing agent identities or assigning it third-party authorship.
+
+The repository retains [GPLv2](LICENSE). External Python and native dependencies retain their own terms. [Credits and acknowledgements](docs/public/CREDITS.md) · [Third-party notices](docs/public/THIRD_PARTY_NOTICES.md).
+
+[Issues](https://github.com/Garyu-tt/motes/issues) · [Open PRs](https://github.com/Garyu-tt/motes/pulls) · [Actions](https://github.com/Garyu-tt/motes/actions)

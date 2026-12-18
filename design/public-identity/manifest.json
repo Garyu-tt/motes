@@ -1,0 +1,33 @@
+{
+  "project": "motes",
+  "assets": [
+    {
+      "path": "docs/assets/brand/motes-banner-dark.svg",
+      "sha256": "41ab6972988adc9a8997c55ee1ae17b1539864117b20e23ca888497796b1c05d"
+    },
+    {
+      "path": "docs/assets/brand/motes-logo-dark.svg",
+      "sha256": "8915bdb153254da300b524730d705f56ca43cd6089c795b5db9c43a4dfae548b"
+    },
+    {
+      "path": "docs/assets/brand/motes-architecture-dark.svg",
+      "sha256": "d8e40eeb62103878a83edf3dc07da345e504b49c0c18e824b829559a5d8c64f4"
+    },
+    {
+      "path": "docs/assets/brand/motes-banner-light.svg",
+      "sha256": "c34ed20b6144b97c1c3c8af075af764dc7f40ab2a77cdeb8f4e2c252cae20eaf"
+    },
+    {
+      "path": "docs/assets/brand/motes-logo-light.svg",
+      "sha256": "20af1a1151b33c157f9fa47e7590becd54691c32ac2fba3cde451350da998d12"
+    },
+    {
+      "path": "docs/assets/brand/motes-architecture-light.svg",
+      "sha256": "92257f03ac0c320acd47ce27527101881c2a45afcf0032d3999bbb9fef417833"
+    },
+    {
+      "path": "docs/assets/brand/motes-social.svg",
+      "sha256": "094a1f04f3d6b97383c787f82101672782a31a72296d1d19d6b03b0f06d669c0"
+    }
+  ]
+}
