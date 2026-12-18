@@ -1,0 +1,17 @@
+{
+  "repository": "Garyu-tt/motes",
+  "description": "Local agent coordination with task leases, bounded workers, provider configuration and reviewed results. Experimental federation is developed separately.",
+  "homepage": "https://github.com/Garyu-tt",
+  "topics": [
+    "ai-agents",
+    "multi-agent",
+    "task-queue",
+    "python",
+    "distributed-systems",
+    "motes"
+  ],
+  "social_preview": "docs/assets/brand/motes-social.svg",
+  "upload_png_sha256": "d2d0f27332261ebcaddac7d4d17878ef82be3890382835bfd7be736051f23c4e",
+  "application_status": "prepared; final application recorded in the presentation PR",
+  "visibility": "public"
+}
